@@ -5009,7 +5009,11 @@ public class MediaDataController extends BaseController {
         ArrayList<TLRPC.TL_topPeer> hintsFinal = new ArrayList<>();
         if (SharedConfig.passcodeHash.length() <= 0) {
             for (int a = 0; a < hints.size(); a++) {
-                hintsFinal.add(hints.get(a));
+                TLRPC.TL_topPeer hint = hints.get(a);
+                if (getHiddenChatsController().isHidden(MessageObject.getPeerId(hint.peer))) {
+                    continue;
+                }
+                hintsFinal.add(hint);
                 if (hintsFinal.size() == maxShortcuts - 2) {
                     break;
                 }
@@ -5214,7 +5218,7 @@ public class MediaDataController extends BaseController {
                     SQLiteCursor cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT did, type, rating FROM chat_hints WHERE 1 ORDER BY rating DESC");
                     while (cursor.next()) {
                         long did = cursor.longValue(0);
-                        if (did == selfUserId) {
+                        if (did == selfUserId || getHiddenChatsController().isHidden(did)) {
                             continue;
                         }
                         int type = cursor.intValue(1);
@@ -5304,11 +5308,11 @@ public class MediaDataController extends BaseController {
                         } else {
                             hints = category.peers;
                             long selfUserId = getUserConfig().getClientUserId();
-                            for (int b = 0; b < hints.size(); b++) {
+                            for (int b = hints.size() - 1; b >= 0; b--) {
                                 TLRPC.TL_topPeer topPeer = hints.get(b);
-                                if (topPeer.peer.user_id == selfUserId) {
+                                long peerDid = MessageObject.getPeerId(topPeer.peer);
+                                if (topPeer.peer.user_id == selfUserId || getHiddenChatsController().isHidden(peerDid)) {
                                     hints.remove(b);
-                                    break;
                                 }
                             }
                             getUserConfig().ratingLoadTime = (int) (System.currentTimeMillis() / 1000);
@@ -5550,7 +5554,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void increasePeerRaiting(long dialogId) {
-        if (!getUserConfig().suggestContacts) {
+        if (!getUserConfig().suggestContacts || getHiddenChatsController().isHidden(dialogId)) {
             return;
         }
         if (!DialogObject.isUserDialog(dialogId)) {

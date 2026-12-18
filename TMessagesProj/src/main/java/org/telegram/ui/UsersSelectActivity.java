@@ -1110,7 +1110,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
             ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getAllDialogs();
             for (int a = 0, N = dialogs.size(); a < N; a++) {
                 TLRPC.Dialog dialog = dialogs.get(a);
-                if (DialogObject.isEncryptedDialog(dialog.id)) {
+                if (DialogObject.isEncryptedDialog(dialog.id) || org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(dialog.id)) {
                     continue;
                 }
                 if (DialogObject.isUserDialog(dialog.id)) {

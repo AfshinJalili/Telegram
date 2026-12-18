@@ -2895,6 +2895,9 @@ public class ChatActivity extends BaseFragment implements
         }
 
         dialog_id_Long = dialog_id;
+        if (dialog_id != 0 && getHiddenChatsController().isDialogBlockedWhenLocked(dialog_id)) {
+            return false;
+        }
 
         transitionAnimationGlobalIndex = NotificationCenter.getGlobalInstance().setAnimationInProgress(transitionAnimationGlobalIndex, new int[0]);
 
@@ -2903,6 +2906,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         observersGroup = getNotificationCenter().createObserversGroup(this);
+        observersGroup.add(NotificationCenter.hiddenVaultStateChanged);
 
         getNotificationCenter().addPostponeNotificationsCallback(postponeNotificationsWhileLoadingCallback);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeChats);
@@ -8884,7 +8888,8 @@ public class ChatActivity extends BaseFragment implements
 
         flagSecure = new FlagSecureReason(getParentActivity().getWindow(), () ->
             currentEncryptedChat != null ||
-            isPeerNoForwards()
+            isPeerNoForwards() ||
+            getHiddenChatsController().isHidden(dialog_id)
         );
 
         if (oldMessage != null) {
@@ -21813,6 +21818,16 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
+        if (id == NotificationCenter.hiddenVaultStateChanged) {
+            if (dialog_id != 0 && getHiddenChatsController().isDialogBlockedWhenLocked(dialog_id)) {
+                removeSelfFromStack(false);
+                return;
+            }
+            if (flagSecure != null) {
+                flagSecure.invalidate();
+            }
+            return;
+        }
         if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
         } else {

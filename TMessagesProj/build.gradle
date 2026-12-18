@@ -162,6 +162,11 @@ android {
 
         multiDexEnabled true
 
+        def localAppId = getProps("TELEGRAM_APP_ID")
+        def localAppHash = getProps("TELEGRAM_APP_HASH")
+        buildConfigField "int", "APP_ID", (localAppId != null && localAppId.toString().trim().isInteger()) ? localAppId.toString().trim() : "4"
+        buildConfigField "String", "APP_HASH", "\"" + ((localAppHash != null && !localAppHash.toString().trim().isEmpty()) ? localAppHash.toString().trim() : "014b35b6184100b085b0d0572f9b5103") + "\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'

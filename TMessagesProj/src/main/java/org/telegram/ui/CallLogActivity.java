@@ -1226,6 +1226,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 				MessagesController.getInstance(currentAccount).putChats(msgs.chats, false);
 				endReached = msgs.messages.isEmpty();
 				CallLogRow currentRow = !calls.isEmpty() ? calls.get(calls.size() - 1) : null;
+				org.telegram.messenger.HiddenChatsController hiddenController = org.telegram.messenger.HiddenChatsController.getInstance(currentAccount);
+				boolean hideCalls = hiddenController.shouldHideContactsAndCalls();
 				for (int a = 0; a < msgs.messages.size(); a++) {
 					TLRPC.Message msg = msgs.messages.get(a);
 					if (msg.action == null || msg.action instanceof TLRPC.TL_messageActionHistoryClear) {
@@ -1233,6 +1235,9 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					}
 					long fromId = MessageObject.getFromChatId(msg);
 					long userID = fromId == getUserConfig().getClientUserId() ? msg.peer_id.user_id : fromId;
+					if (hideCalls && hiddenController.isHidden(userID)) {
+						continue;
+					}
 					final Set<Long> userIds = new HashSet<>();
 					int callType = MessageObject.getFromChatId(msg) == getUserConfig().getClientUserId() ? TYPE_OUT : TYPE_IN;
 					if (msg.action instanceof TLRPC.TL_messageActionConferenceCall) {

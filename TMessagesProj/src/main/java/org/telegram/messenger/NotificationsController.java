@@ -538,6 +538,19 @@ public class NotificationsController extends BaseController implements Notificat
         processDialogsUpdateRead(dialogsToUpdate);
     }
 
+    public void purgeHiddenDialogNotifications(long did) {
+        removeNotificationsForDialog(did);
+        deleteNotificationChannel(did, 0);
+        notificationsQueue.postRunnable(() -> {
+            StoryNotification storyNotification = storyPushMessagesDict.get(did);
+            if (storyNotification != null) {
+                storyPushMessagesDict.remove(did);
+                storyPushMessages.remove(storyNotification);
+                showOrUpdateNotification(true);
+            }
+        });
+    }
+
     public boolean hasMessagesToReply() {
         for (int a = 0; a < pushMessages.size(); a++) {
             MessageObject messageObject = pushMessages.get(a);
@@ -1095,6 +1108,11 @@ public class NotificationsController extends BaseController implements Notificat
         if (messageObjects != null) {
             for (int i = 0; i < messageObjects.size(); ++i) {
                 final MessageObject messageObject = messageObjects.get(i);
+                if (messageObject != null && getHiddenChatsController().isHidden(messageObject.getDialogId())) {
+                    messageObjects.remove(i);
+                    i--;
+                    continue;
+                }
                 if (messageObject != null && messageObject.messageOwner != null&& !messageObject.isOutOwner() && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {
                     final TLRPC.TL_messageActionConferenceCall action = (TLRPC.TL_messageActionConferenceCall) messageObject.messageOwner.action;
                     if (!action.active && !action.missed && (getConnectionsManager().getCurrentTime() - messageObject.messageOwner.date) < getMessagesController().callRingTimeout / 1000L) {
@@ -1139,6 +1157,9 @@ public class NotificationsController extends BaseController implements Notificat
 
             for (int a = 0; a < messageObjects.size(); a++) {
                 MessageObject messageObject = messageObjects.get(a);
+                if (messageObject == null || getHiddenChatsController().isHidden(messageObject.getDialogId())) {
+                    continue;
+                }
                 if (messageObject.messageOwner != null && (messageObject.isImportedForward() ||
                         messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetMessagesTTL ||
                         messageObject.messageOwner.silent && (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionContactSignUp || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionUserJoined)) ||
@@ -1457,7 +1478,7 @@ public class NotificationsController extends BaseController implements Notificat
             for (int b = 0; b < dialogsToUpdate.size(); b++) {
                 long dialogId = dialogsToUpdate.keyAt(b);
                 Integer currentCount = pushDialogs.get(dialogId);
-                int newCount = dialogsToUpdate.get(dialogId);
+                int newCount = getHiddenChatsController().isHidden(dialogId) ? 0 : dialogsToUpdate.get(dialogId);
                 boolean forum = false;
                 if (DialogObject.isChatDialog(dialogId)) {
                     TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
@@ -1614,10 +1635,13 @@ public class NotificationsController extends BaseController implements Notificat
                         continue;
                     }
                     MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
+                    long dialog_id = messageObject.getDialogId();
+                    if (getHiddenChatsController().isHidden(dialog_id)) {
+                        continue;
+                    }
                     if (isPersonalMessage(messageObject)) {
                         personalCount++;
                     }
-                    long dialog_id = messageObject.getDialogId();
                     long original_dialog_id = dialog_id;
                     long topicId = MessageObject.getTopicId(currentAccount, messageObject.messageOwner, getMessagesController().isForum(messageObject));
                     if (messageObject.messageOwner.mentioned) {
@@ -1653,6 +1677,9 @@ public class NotificationsController extends BaseController implements Notificat
             }
             for (int a = 0; a < dialogs.size(); a++) {
                 long dialog_id = dialogs.keyAt(a);
+                if (getHiddenChatsController().isHidden(dialog_id)) {
+                    continue;
+                }
                 int index = settingsCache.indexOfKey(dialog_id);
                 boolean value;
                 if (index >= 0) {
@@ -1684,6 +1711,10 @@ public class NotificationsController extends BaseController implements Notificat
             if (push != null) {
                 for (int a = 0; a < push.size(); a++) {
                     MessageObject messageObject = push.get(a);
+                    long dialogId = messageObject.getDialogId();
+                    if (getHiddenChatsController().isHidden(dialogId)) {
+                        continue;
+                    }
                     int mid = messageObject.getId();
                     if (pushMessagesDict.indexOfKey(mid) >= 0) {
                         continue;
@@ -1691,7 +1722,6 @@ public class NotificationsController extends BaseController implements Notificat
                     if (isPersonalMessage(messageObject)) {
                         personalCount++;
                     }
-                    long dialogId = messageObject.getDialogId();
                     long originalDialogId = dialogId;
                     long topicId = MessageObject.getTopicId(currentAccount, messageObject.messageOwner, getMessagesController().isForum(messageObject));
                     long randomId = messageObject.messageOwner.random_id;
@@ -1761,6 +1791,9 @@ public class NotificationsController extends BaseController implements Notificat
             if (storyPushes != null) {
                 for (StoryNotification notification : storyPushes) {
                     long dialogId = notification.dialogId;
+                    if (getHiddenChatsController().isHidden(dialogId)) {
+                        continue;
+                    }
                     StoryNotification oldNotification = storyPushMessagesDict.get(dialogId);
                     if (oldNotification != null) {
                         oldNotification.dateByIds.putAll(notification.dateByIds);
@@ -1808,17 +1841,19 @@ public class NotificationsController extends BaseController implements Notificat
                 if (controller.showBadgeMuted) {
                     try {
                         final ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(MessagesController.getInstance(a).allDialogs);
+                        final HiddenChatsController hiddenController = HiddenChatsController.getInstance(a);
                         for (int i = 0, N = dialogs.size(); i < N; i++) {
                             TLRPC.Dialog dialog = dialogs.get(i);
-                            if (dialog != null && DialogObject.isChatDialog(dialog.id)) {
+                            if (dialog == null || hiddenController.isHidden(dialog.id)) {
+                                continue;
+                            }
+                            if (DialogObject.isChatDialog(dialog.id)) {
                                 TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
                                 if (ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {
                                     continue;
                                 }
                             }
-                            if (dialog != null) {
-                                count += MessagesController.getInstance(a).getDialogUnreadCount(dialog);
-                            }
+                            count += MessagesController.getInstance(a).getDialogUnreadCount(dialog);
                         }
                     } catch (Exception e) {
                         FileLog.e(e);
@@ -1829,8 +1864,12 @@ public class NotificationsController extends BaseController implements Notificat
             } else {
                 if (controller.showBadgeMuted) {
                     try {
+                        final HiddenChatsController hiddenController = HiddenChatsController.getInstance(a);
                         for (int i = 0, N = MessagesController.getInstance(a).allDialogs.size(); i < N; i++) {
                             TLRPC.Dialog dialog = MessagesController.getInstance(a).allDialogs.get(i);
+                            if (dialog == null || hiddenController.isHidden(dialog.id)) {
+                                continue;
+                            }
                             if (DialogObject.isChatDialog(dialog.id)) {
                                 TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
                                 if (ChatObject.isNotInChat(chat) || ChatObject.isCommunity(chat)) {

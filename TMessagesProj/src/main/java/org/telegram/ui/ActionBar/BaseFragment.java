@@ -53,6 +53,7 @@ import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.GiftAuctionController;
+import org.telegram.messenger.HiddenChatsController;
 import org.telegram.messenger.LocationController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
@@ -1122,6 +1123,10 @@ public abstract class BaseFragment {
 
     public NotificationCenter getNotificationCenter() {
         return getAccountInstance().getNotificationCenter();
+    }
+
+    public HiddenChatsController getHiddenChatsController() {
+        return getAccountInstance().getHiddenChatsController();
     }
 
     public MediaController getMediaController() {

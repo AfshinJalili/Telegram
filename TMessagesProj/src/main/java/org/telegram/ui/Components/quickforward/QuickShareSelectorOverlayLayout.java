@@ -175,7 +175,7 @@ public class QuickShareSelectorOverlayLayout extends View {
             if (!(dialog instanceof TLRPC.TL_dialog)) {
                 continue;
             }
-            if (dialog.id == selfUserId) {
+            if (dialog.id == selfUserId || org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(dialog.id)) {
                 continue;
             }
             if (!DialogObject.isEncryptedDialog(dialog.id)) {

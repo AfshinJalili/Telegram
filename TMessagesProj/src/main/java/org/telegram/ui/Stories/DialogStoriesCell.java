@@ -333,14 +333,29 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         titleView.setFocusableInTouchMode(true);
         addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        telegramLogoView = new ImageView(context);
+        telegramLogoView = new ImageView(context) {
+            private final Paint hiddenDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).shouldShowMicroDot()) {
+                    hiddenDotPaint.setColor(Theme.multAlpha(getTextLogoColor(), 0.92f));
+                    float r = dp(1.9f);
+                    float cx = getWidth() - dp(3.0f);
+                    float cy = getHeight() - dp(4.8f);
+                    canvas.drawCircle(cx, cy, r, hiddenDotPaint);
+                }
+            }
+        };
         telegramLogoView.setContentDescription(getString(R.string.AppName));
         telegramLogoView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        telegramLogoView.setPadding(0, 0, dp(6), 0);
         telegramLogoView.setImageResource(R.drawable.telegram_logo_2);
         telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
         telegramLogoView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         telegramLogoView.setFocusableInTouchMode(true);
-        addView(telegramLogoView, LayoutHelper.createFrame(90, 22));
+        addView(telegramLogoView, LayoutHelper.createFrame(96, 22));
 
         statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
         statusDrawable.center = true;
@@ -1148,6 +1163,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     public void scrollToFirstCell() {
         layoutManager.scrollToPositionWithOffset(0, 0);
+    }
+
+    public void invalidateHiddenMicroDot() {
+        if (telegramLogoView != null) {
+            telegramLogoView.invalidate();
+        }
     }
 
     public void updateColors() {

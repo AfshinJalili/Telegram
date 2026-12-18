@@ -102,6 +102,10 @@ public class AccountInstance {
         return MemberRequestsController.getInstance(currentAccount);
     }
 
+    public HiddenChatsController getHiddenChatsController() {
+        return HiddenChatsController.getInstance(currentAccount);
+    }
+
     public int getCurrentAccount() {
         return currentAccount;
     }

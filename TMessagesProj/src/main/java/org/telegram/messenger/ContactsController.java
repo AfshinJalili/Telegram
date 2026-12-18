@@ -1660,6 +1660,9 @@ public class ContactsController extends BaseController {
                         contactsByPhonesDict.put(user.phone, value);
                         contactsByPhonesShortDict.put(user.phone.substring(Math.max(0, user.phone.length() - 7)), value);
                     }
+                    if (getHiddenChatsController().shouldHideContactsAndCalls() && getHiddenChatsController().isHidden(value.user_id)) {
+                        continue;
+                    }
 
                     String key = UserObject.getFirstName(user);
                     if (key.length() > 1) {
@@ -1937,12 +1940,18 @@ public class ContactsController extends BaseController {
         }
 
         final HashMap<String, ArrayList<TLRPC.TL_contact>> sectionsDict = new HashMap<>();
+        final HashMap<String, ArrayList<TLRPC.TL_contact>> sectionsDictMutual = new HashMap<>();
         final ArrayList<String> sortedSectionsArray = new ArrayList<>();
+        final ArrayList<String> sortedSectionsArrayMutual = new ArrayList<>();
+        final boolean hideContacts = getHiddenChatsController().shouldHideContactsAndCalls();
 
         for (int a = 0; a < contacts.size(); a++) {
             TLRPC.TL_contact value = contacts.get(a);
             TLRPC.User user = getMessagesController().getUser(value.user_id);
             if (user == null) {
+                continue;
+            }
+            if (hideContacts && getHiddenChatsController().isHidden(value.user_id)) {
                 continue;
             }
 
@@ -1966,6 +1975,15 @@ public class ContactsController extends BaseController {
                 sortedSectionsArray.add(key);
             }
             arr.add(value);
+            if (user.mutual_contact) {
+                arr = sectionsDictMutual.get(key);
+                if (arr == null) {
+                    arr = new ArrayList<>();
+                    sectionsDictMutual.put(key, arr);
+                    sortedSectionsArrayMutual.add(key);
+                }
+                arr.add(value);
+            }
         }
 
         Collections.sort(sortedSectionsArray, (s, s2) -> {
@@ -1979,8 +1997,26 @@ public class ContactsController extends BaseController {
             return collator.compare(s, s2);
         });
 
+        Collections.sort(sortedSectionsArrayMutual, (s, s2) -> {
+            char cv1 = s.charAt(0);
+            char cv2 = s2.charAt(0);
+            if (cv1 == '#') {
+                return 1;
+            } else if (cv2 == '#') {
+                return -1;
+            }
+            return collator.compare(s, s2);
+        });
+
         usersSectionsDict = sectionsDict;
+        usersMutualSectionsDict = sectionsDictMutual;
         sortedUsersSectionsArray = sortedSectionsArray;
+        sortedUsersMutualSectionsArray = sortedSectionsArrayMutual;
+    }
+
+    public void rebuildContactsSections() {
+        buildContactsSectionsArrays(false);
+        getNotificationCenter().postNotificationName(NotificationCenter.contactsDidLoad);
     }
 
     public static boolean hasContactsPermission() {

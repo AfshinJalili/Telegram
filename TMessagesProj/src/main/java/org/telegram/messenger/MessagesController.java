@@ -165,6 +165,7 @@ public class MessagesController extends BaseController implements NotificationCe
     private final LongSparseArray<ArrayList<TLRPC.Dialog>> dialogsByCommunity = new LongSparseArray<>();
     protected final ArrayList<TLRPC.Dialog> allDialogs = new ArrayList<>();
     public ArrayList<TLRPC.Dialog> dialogsForward = new ArrayList<>();
+    public ArrayList<TLRPC.Dialog> hiddenDialogs = new ArrayList<>();
     public ArrayList<TLRPC.Dialog> dialogsServerOnly = new ArrayList<>();
     public ArrayList<TLRPC.Dialog> dialogsCanAddUsers = new ArrayList<>();
     public ArrayList<TLRPC.Dialog> dialogsMyChannels = new ArrayList<>();
@@ -1161,6 +1162,7 @@ public class MessagesController extends BaseController implements NotificationCe
         /** ignoreRead: skip the exclude_read check (a read dialog kept in the list while it is open) */
         public boolean includesDialog(AccountInstance accountInstance, long dialogId, TLRPC.Dialog d, boolean ignoreRead) {
             if (accountInstance.getMessagesController().isNewsOnlyDialog(dialogId)) return false;
+            if (accountInstance.getHiddenChatsController().isHidden(d != null ? d.id : dialogId)) return false;
             if (neverShow.contains(dialogId)) {
                 return false;
             }
@@ -4493,6 +4495,7 @@ public class MessagesController extends BaseController implements NotificationCe
         pollsToCheckSize = 0;
         dialogsServerOnly.clear();
         dialogsForward.clear();
+        hiddenDialogs.clear();
         dialogsUnreadOnly.clear();
         keptReadDialogs.clear();
         allDialogs.clear();
@@ -7773,6 +7776,10 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public ArrayList<TLRPC.Dialog> getAllDialogs() {
         return allDialogs;
+    }
+
+    public ArrayList<TLRPC.Dialog> getHiddenDialogs() {
+        return hiddenDialogs;
     }
 
     public void putDialogsEndReachedAfterRegistration() {
@@ -20641,6 +20648,7 @@ public class MessagesController extends BaseController implements NotificationCe
         dialogsUsersOnly.clear();
         dialogsForBlock.clear();
         dialogsForward.clear();
+        hiddenDialogs.clear();
         checkCollapsedDialogsInCommunity();
         for (int a = 0; a < dialogsByFolder.size(); a++) {
             ArrayList<TLRPC.Dialog> arrayList = dialogsByFolder.valueAt(a);
@@ -20732,6 +20740,19 @@ public class MessagesController extends BaseController implements NotificationCe
                             continue;
                         }
                     }
+                }
+                if (getHiddenChatsController().isHidden(d.id)) {
+                    if (chatsDict != null && !DialogObject.isEncryptedDialog(d.id) && !DialogObject.isChannel(d) && d.id < 0) {
+                        TLRPC.Chat chat = chatsDict.get(-d.id);
+                        if (chat != null && chat.migrated_to != null) {
+                            allDialogs.remove(a);
+                            a--;
+                            N--;
+                            continue;
+                        }
+                    }
+                    hiddenDialogs.add(d);
+                    continue;
                 }
                 if (!DialogObject.isEncryptedDialog(d.id)) {
                     dialogsServerOnly.add(d);
@@ -20847,6 +20868,17 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         hasArchivedChats = dialogsByFolder.get(1, null) != null;
+        if (!hasArchivedChats && !getStoriesController().hasHiddenStories()) {
+            ArrayList<TLRPC.Dialog> mainList = dialogsByFolder.get(0);
+            if (mainList != null) {
+                long archiveFolderDid = DialogObject.makeFolderDialogId(1);
+                for (int a = mainList.size() - 1; a >= 0; a--) {
+                    if (mainList.get(a).id == archiveFolderDid) {
+                        mainList.remove(a);
+                    }
+                }
+            }
+        }
 
         for (int b = 0; b < selectedDialogFilter.length; b++) {
             final DialogFilter filter = selectedDialogFilter[b];
@@ -20909,7 +20941,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void addDialogToItsFolder(int index, TLRPC.Dialog dialog) {
-        if (isNewsOnlyDialog(dialog.id)) return;
+        if (isNewsOnlyDialog(dialog.id) || getHiddenChatsController().isHidden(dialog.id)) return;
         int folderId;
         if (dialog instanceof TLRPC.TL_dialogFolder) {
             folderId = 0;
@@ -21112,14 +21144,20 @@ public class MessagesController extends BaseController implements NotificationCe
         TLRPC.Chat chat = null;
         long userId = bundle.getLong("user_id", 0);
         long chatId = bundle.getLong("chat_id", 0);
+        int encId = bundle.getInt("enc_id", 0);
         int messageId = bundle.getInt("message_id", 0);
         long dialogId = 0;
-        if (userId != 0) {
+        if (encId != 0) {
+            dialogId = DialogObject.makeEncryptedDialogId(encId);
+        } else if (userId != 0) {
             dialogId = userId;
             user = getUser(userId);
         } else if (chatId != 0) {
             dialogId = -chatId;
             chat = getChat(chatId);
+        }
+        if (dialogId != 0 && getHiddenChatsController().isDialogBlockedWhenLocked(dialogId)) {
+            return false;
         }
         if (user == null && chat == null) {
             return true;

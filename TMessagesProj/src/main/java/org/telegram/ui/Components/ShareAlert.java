@@ -2903,7 +2903,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 if (!(dialog instanceof TLRPC.TL_dialog)) {
                     continue;
                 }
-                if (dialog.id == selfUserId) {
+                if (dialog.id == selfUserId || org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(dialog.id)) {
                     continue;
                 }
                 if (!DialogObject.isEncryptedDialog(dialog.id)) {
@@ -3184,6 +3184,9 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     SQLiteCursor cursor = MessagesStorage.getInstance(currentAccount).getDatabase().queryFinalized("SELECT did, date FROM dialogs ORDER BY date DESC LIMIT 400");
                     while (cursor.next()) {
                         long id = cursor.longValue(0);
+                        if (org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(id)) {
+                            continue;
+                        }
                         DialogSearchResult dialogSearchResult = new DialogSearchResult();
                         dialogSearchResult.date = cursor.intValue(1);
                         dialogsResult.put(id, dialogSearchResult);
@@ -3286,7 +3289,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                     cursor = MessagesStorage.getInstance(currentAccount).getDatabase().queryFinalized("SELECT u.data, u.status, u.name, u.uid FROM contacts as c CROSS JOIN users as u ON u.uid = c.uid");
                     while (cursor.next()) {
                         long uid = cursor.longValue(3);
-                        if (dialogsResult.indexOfKey(uid) >= 0) {
+                        if (dialogsResult.indexOfKey(uid) >= 0 || org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(uid)) {
                             continue;
                         }
                         String name = cursor.stringValue(2);

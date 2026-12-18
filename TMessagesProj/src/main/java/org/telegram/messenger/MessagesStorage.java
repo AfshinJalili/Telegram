@@ -110,8 +110,11 @@ public class MessagesStorage extends BaseController {
     private final LongSparseArray<Boolean> unknownDialogsIds = new LongSparseArray<>();
     private int mainUnreadCount;
     private int archiveUnreadCount;
+    private int hiddenUnreadCount;
     private volatile int pendingMainUnreadCount;
     private volatile int pendingArchiveUnreadCount;
+    private volatile int pendingHiddenUnreadCount;
+    private final HashSet<Long> hiddenUnreadDialogIds = new HashSet<>();
     private boolean databaseCreated;
 
     private final CountDownLatch openSync = new CountDownLatch(1);
@@ -178,6 +181,10 @@ public class MessagesStorage extends BaseController {
 
     public int getArchiveUnreadCount() {
         return archiveUnreadCount;
+    }
+
+    public int getHiddenUnreadCount() {
+        return hiddenUnreadCount;
     }
 
     public void setLastPtsValue(int value) {
@@ -1279,8 +1286,11 @@ public class MessagesStorage extends BaseController {
         lastSecretVersion = 0;
         mainUnreadCount = 0;
         archiveUnreadCount = 0;
+        hiddenUnreadCount = 0;
         pendingMainUnreadCount = 0;
         pendingArchiveUnreadCount = 0;
+        pendingHiddenUnreadCount = 0;
+        hiddenUnreadDialogIds.clear();
         dialogFilters.clear();
         dialogFiltersMap.clear();
         unknownDialogsIds.clear();
@@ -3539,6 +3549,7 @@ public class MessagesStorage extends BaseController {
             }
             dialogsWithMentions.clear();
             dialogsWithUnread.clear();
+            hiddenUnreadDialogIds.clear();
 
             ArrayList<TLRPC.User> users = new ArrayList<>();
             ArrayList<TLRPC.User> encUsers = new ArrayList<>();
@@ -3583,6 +3594,10 @@ public class MessagesStorage extends BaseController {
                 } else {
                     unread = cursor.intValue(2);
                     mentions = cursor.intValue(3);
+                }
+                if (getHiddenChatsController().isHidden(did)) {
+                    hiddenUnreadDialogIds.add(did);
+                    continue;
                 }
                 if (unread > 0) {
                     dialogsWithUnread.put(did, unread);
@@ -3946,6 +3961,11 @@ public class MessagesStorage extends BaseController {
                         archiveUnreadCount = unreadCount;
                     }
                 }
+            }
+            pendingHiddenUnreadCount = hiddenUnreadDialogIds.size();
+            if (apply) {
+                hiddenUnreadCount = pendingHiddenUnreadCount;
+                getHiddenChatsController().onHiddenUnreadCountUpdated(hiddenUnreadCount);
             }
         } catch (Exception e) {
             checkSQLException(e);
@@ -4448,6 +4468,8 @@ public class MessagesStorage extends BaseController {
                 }
                 mainUnreadCount = pendingMainUnreadCount;
                 archiveUnreadCount = pendingArchiveUnreadCount;
+                hiddenUnreadCount = pendingHiddenUnreadCount;
+                getHiddenChatsController().onHiddenUnreadCountUpdated(hiddenUnreadCount);
                 getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE);
             });
         });
@@ -4606,7 +4628,7 @@ public class MessagesStorage extends BaseController {
                     int mutedUntil = (int) (flags >> 32);
                     if (cursor.isNull(2) || !muted || mutedUntil != 0 && mutedUntil < currentTime) {
                         long did = cursor.longValue(0);
-                        if (DialogObject.isFolderDialogId(did)) {
+                        if (DialogObject.isFolderDialogId(did) || getHiddenChatsController().isHidden(did)) {
                             continue;
                         }
                         int count = cursor.intValue(1);
@@ -4702,6 +4724,9 @@ public class MessagesStorage extends BaseController {
                             message.id = cursor.intValue(1);
                             message.date = cursor.intValue(2);
                             message.dialog_id = cursor.longValue(3);
+                            if (getHiddenChatsController().isHidden(message.dialog_id)) {
+                                continue;
+                            }
                             message.random_id = cursor.longValue(4);
                             String messageText = cursor.isNull(5) ? null : cursor.stringValue(5);
                             String name = cursor.isNull(6) ? null : cursor.stringValue(6);
@@ -4780,6 +4805,9 @@ public class MessagesStorage extends BaseController {
                 HashMap<Long, NotificationsController.StoryNotification> storyPushes = new HashMap<>();
                 while (cursor.next()) {
                     long dialogId = cursor.longValue(0);
+                    if (getHiddenChatsController().isHidden(dialogId)) {
+                        continue;
+                    }
                     if (dialogId >= 0) {
                         if (!usersToLoad.contains(dialogId)) {
                             usersToLoad.add(dialogId);
@@ -7004,6 +7032,15 @@ public class MessagesStorage extends BaseController {
                     continue;
                 }
                 long did = array.keyAt(a);
+                if (getHiddenChatsController().isHidden(did)) {
+                    if (read) {
+                        hiddenUnreadDialogIds.remove(did);
+                    } else {
+                        hiddenUnreadDialogIds.add(did);
+                    }
+                    pendingHiddenUnreadCount = hiddenUnreadDialogIds.size();
+                    continue;
+                }
                 if (read) {
                     if (b == 0) {
                         dialogsWithUnread.remove(did);
@@ -7625,6 +7662,8 @@ public class MessagesStorage extends BaseController {
             }
             mainUnreadCount = pendingMainUnreadCount;
             archiveUnreadCount = pendingArchiveUnreadCount;
+            hiddenUnreadCount = pendingHiddenUnreadCount;
+            getHiddenChatsController().onHiddenUnreadCountUpdated(hiddenUnreadCount);
         });
     }
 
@@ -11105,7 +11144,7 @@ public class MessagesStorage extends BaseController {
                 cursor = database.queryFinalized(String.format(Locale.US, "SELECT did FROM shortcut_widget WHERE id = %d ORDER BY ord ASC", widgetId));
                 while (cursor.next()) {
                     long id = cursor.longValue(0);
-                    if (id == -1) {
+                    if (id == -1 || getHiddenChatsController().isHidden(id)) {
                         continue;
                     }
                     dids.add(id);
@@ -11190,7 +11229,7 @@ public class MessagesStorage extends BaseController {
                 cursor = database.queryFinalized(String.format(Locale.US, "SELECT did FROM shortcut_widget WHERE id = %d ORDER BY ord ASC", widgetId));
                 while (cursor.next()) {
                     long id = cursor.longValue(0);
-                    if (id == -1) {
+                    if (id == -1 || getHiddenChatsController().isHidden(id)) {
                         continue;
                     }
                     dids.add(id);
@@ -11206,6 +11245,9 @@ public class MessagesStorage extends BaseController {
                     cursor = getMessagesStorage().getDatabase().queryFinalized("SELECT did FROM chat_hints WHERE type = 0 ORDER BY rating DESC LIMIT 4");
                     while (cursor.next()) {
                         long dialogId = cursor.longValue(0);
+                        if (getHiddenChatsController().isHidden(dialogId)) {
+                            continue;
+                        }
                         dids.add(dialogId);
                         if (DialogObject.isUserDialog(dialogId)) {
                             usersToLoad.add(dialogId);
@@ -11224,7 +11266,7 @@ public class MessagesStorage extends BaseController {
                 }
                 while (cursor.next()) {
                     long dialogId = cursor.longValue(0);
-                    if (DialogObject.isFolderDialogId(dialogId)) {
+                    if (DialogObject.isFolderDialogId(dialogId) || getHiddenChatsController().isHidden(dialogId)) {
                         continue;
                     }
                     if (add) {
@@ -18930,6 +18972,9 @@ public class MessagesStorage extends BaseController {
             boolean isEmpty = true;
             while (cursor.next()) {
                 long did = cursor.longValue(0);
+                if (getHiddenChatsController().isHidden(did)) {
+                    continue;
+                }
                 if (DialogObject.isUserDialog(did) || DialogObject.isEncryptedDialog(did)) {
                     isEmpty = false;
                     break;
@@ -19100,6 +19145,8 @@ public class MessagesStorage extends BaseController {
             }
             mainUnreadCount = pendingMainUnreadCount;
             archiveUnreadCount = pendingArchiveUnreadCount;
+            hiddenUnreadCount = pendingHiddenUnreadCount;
+            getHiddenChatsController().onHiddenUnreadCountUpdated(hiddenUnreadCount);
             getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE);
         });
     }
@@ -19415,6 +19462,9 @@ public class MessagesStorage extends BaseController {
             }
             while (cursor.next()) {
                 long id = cursor.longValue(0);
+                if (getHiddenChatsController().isHidden(id)) {
+                    continue;
+                }
                 DialogsSearchAdapter.DialogSearchResult dialogSearchResult = new DialogsSearchAdapter.DialogSearchResult();
                 dialogSearchResult.date = cursor.intValue(1);
                 dialogsResult.put(id, dialogSearchResult);
@@ -19690,7 +19740,7 @@ public class MessagesStorage extends BaseController {
                 cursor = getDatabase().queryFinalized("SELECT u.data, u.status, u.name, u.uid FROM contacts as c CROSS JOIN users as u ON u.uid = c.uid");
                 while (cursor.next()) {
                     long uid = cursor.longValue(3);
-                    if (dialogsResult.indexOfKey(uid) >= 0) {
+                    if (dialogsResult.indexOfKey(uid) >= 0 || getHiddenChatsController().isHidden(uid)) {
                         continue;
                     }
                     String name = cursor.stringValue(2);

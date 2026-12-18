@@ -173,8 +173,13 @@ public class SearchAdapter extends RecyclerListView.SelectionAdapter {
                 ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
                 ArrayList<ContactsController.Contact> unregistredContacts = new ArrayList<>();
 
+                org.telegram.messenger.HiddenChatsController hiddenController = org.telegram.messenger.HiddenChatsController.getInstance(currentAccount);
+                boolean hideContacts = hiddenController.shouldHideContactsAndCalls();
                 for (int a = 0; a < contactsCopy.size(); a++) {
                     TLRPC.TL_contact contact = contactsCopy.get(a);
+                    if (hideContacts && hiddenController.isHidden(contact.user_id)) {
+                        continue;
+                    }
                     TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(contact.user_id);
                     if (!allowSelf && user.self || onlyMutual && !user.mutual_contact || ignoreUsers != null && ignoreUsers.indexOfKey(contact.user_id) >= 0) {
                         continue;

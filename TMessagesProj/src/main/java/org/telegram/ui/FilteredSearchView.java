@@ -117,6 +117,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
     private int columnsCount = 3;
     private int nextSearchRate;
+    private MessageObject lastRawServerMessage;
     String lastMessagesSearchString;
     String lastSearchFilterQueryString;
 
@@ -675,13 +676,14 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                 if (maxDate > 0) {
                     req.max_date = (int) (maxDate / 1000);
                 }
-                if (filterAndQueryIsSame && finalQuery.equals(lastMessagesSearchString) && !messages.isEmpty()) {
-                    MessageObject lastMessage = messages.get(messages.size() - 1);
+                if (filterAndQueryIsSame && finalQuery.equals(lastMessagesSearchString) && (lastRawServerMessage != null || !messages.isEmpty())) {
+                    MessageObject lastMessage = lastRawServerMessage != null ? lastRawServerMessage : messages.get(messages.size() - 1);
                     req.offset_id = lastMessage.getId();
                     req.offset_rate = nextSearchRate;
                     long id = MessageObject.getPeerId(lastMessage.messageOwner.peer_id);
                     req.offset_peer = MessagesController.getInstance(currentAccount).getInputPeer(id);
                 } else {
+                    lastRawServerMessage = null;
                     req.offset_rate = 0;
                     req.offset_id = 0;
                     req.offset_peer = new TLRPC.TL_inputPeerEmpty();
@@ -703,7 +705,8 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                     TLRPC.messages_Messages res = response;
                     int n = res.messages.size();
                     for (int i = 0; i < n; i++) {
-                        MessageObject messageObject = new MessageObject(currentAccount, res.messages.get(i), false, true);
+                        TLRPC.Message rawMsg = res.messages.get(i);
+                        MessageObject messageObject = new MessageObject(currentAccount, rawMsg, false, true);
                         messageObject.setQuery(finalQuery);
                         messageObjects.add(messageObject);
                     }
@@ -726,6 +729,9 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
 
                     TLRPC.messages_Messages res = response;
                     nextSearchRate = res.next_rate;
+                    if (!messageObjects.isEmpty()) {
+                        lastRawServerMessage = messageObjects.get(messageObjects.size() - 1);
+                    }
                     MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
                     MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                     MessagesController.getInstance(currentAccount).putChats(res.chats, false);
@@ -738,8 +744,14 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                     totalCount = res.count;
                     currentDataQuery = finalQuery;
                     int n = messageObjects.size();
+                    int skippedHidden = 0;
+                    org.telegram.messenger.HiddenChatsController hiddenController = org.telegram.messenger.HiddenChatsController.getInstance(currentAccount);
                     for (int i = 0; i < n; i++) {
                         MessageObject messageObject = messageObjects.get(i);
+                        if (dialogId == 0 && hiddenController.isHidden(messageObject.getDialogId())) {
+                            skippedHidden++;
+                            continue;
+                        }
                         ArrayList<MessageObject> messageObjectsByDate = sectionArrays.get(messageObject.monthKey);
                         if (messageObjectsByDate == null) {
                             messageObjectsByDate = new ArrayList<>();
@@ -754,10 +766,13 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                             PhotoViewer.getInstance().addPhoto(messageObject, photoViewerClassGuid);
                         }
                     }
+                    if (skippedHidden > 0) {
+                        totalCount = Math.max(messages.size(), totalCount - skippedHidden);
+                    }
                     if (messages.size() > totalCount) {
                         totalCount = messages.size();
                     }
-                    endReached = messages.size() >= totalCount;
+                    endReached = res.messages.isEmpty() || (skippedHidden == 0 && messages.size() >= totalCount) || (res.messages.size() < 20 && nextSearchRate == 0);
 
                     if (messages.isEmpty()) {
                         if (currentSearchFilter != null) {

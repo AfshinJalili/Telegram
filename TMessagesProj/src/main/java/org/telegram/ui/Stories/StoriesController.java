@@ -251,6 +251,9 @@ public class StoriesController {
         if (dialogId == 0) {
             return false;
         }
+        if (org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isDialogBlockedWhenLocked(dialogId)) {
+            return false;
+        }
         if (hasUploadingStories(dialogId)) {
             return true;
         }
@@ -478,6 +481,10 @@ public class StoriesController {
                 }
             }
             if (!userStories.stories.isEmpty()) {
+                if (org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(dialogId)) {
+                    allStoriesMap.remove(dialogId);
+                    continue;
+                }
                 putToAllStories(dialogId, userStories);
                 for (int k = 0; k < 2; k++) {
                     ArrayList<TL_stories.PeerStories> storiesList = k == 0 ? hiddenListStories : dialogListStories;
@@ -779,6 +786,9 @@ public class StoriesController {
 
     private void applyNewStories(TL_stories.PeerStories stories) {
         long dialogId = DialogObject.getPeerDialogId(stories.peer);
+        if (org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(dialogId)) {
+            return;
+        }
         putToAllStories(dialogId, stories);
         if (dialogId != UserConfig.getInstance(UserConfig.selectedAccount).clientUserId) {
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
@@ -849,6 +859,9 @@ public class StoriesController {
         long dialogId = DialogObject.getPeerDialogId(updateStory.peer);
         if (dialogId == 0) {
             FileLog.d("StoriesController can't update story dialogId == 0");
+            return;
+        }
+        if (org.telegram.messenger.HiddenChatsController.getInstance(currentAccount).isHidden(dialogId)) {
             return;
         }
         TLRPC.User user = null;
@@ -1795,6 +1808,28 @@ public class StoriesController {
 
     public boolean hasHiddenStories() {
         return !hiddenListStories.isEmpty();
+    }
+
+    public void purgeHiddenStories() {
+        org.telegram.messenger.HiddenChatsController hiddenController = org.telegram.messenger.HiddenChatsController.getInstance(currentAccount);
+        if (!hiddenController.hasHiddenChats()) {
+            return;
+        }
+        for (int i = dialogListStories.size() - 1; i >= 0; i--) {
+            long did = DialogObject.getPeerDialogId(dialogListStories.get(i).peer);
+            if (hiddenController.isHidden(did)) {
+                dialogListStories.remove(i);
+                allStoriesMap.remove(did);
+            }
+        }
+        for (int i = hiddenListStories.size() - 1; i >= 0; i--) {
+            long did = DialogObject.getPeerDialogId(hiddenListStories.get(i).peer);
+            if (hiddenController.isHidden(did)) {
+                hiddenListStories.remove(i);
+                allStoriesMap.remove(did);
+            }
+        }
+        totalStoriesCount = dialogListStories.size();
     }
 
     public void checkExpiredStories() {

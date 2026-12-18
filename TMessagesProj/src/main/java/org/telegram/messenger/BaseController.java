@@ -88,4 +88,8 @@ public class BaseController {
     protected final MemberRequestsController getMemberRequestsController() {
         return parentAccountInstance.getMemberRequestsController();
     }
+
+    protected final HiddenChatsController getHiddenChatsController() {
+        return parentAccountInstance.getHiddenChatsController();
+    }
 }

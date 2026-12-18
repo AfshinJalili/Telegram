@@ -120,10 +120,12 @@ public class ContactsAdapter extends RecyclerListView.SectionsAdapter {
             if (onlineContacts == null || force) {
                 onlineContacts = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);
                 long selfId = UserConfig.getInstance(currentAccount).clientUserId;
-                for (int a = 0, N = onlineContacts.size(); a < N; a++) {
-                    if (onlineContacts.get(a).user_id == selfId) {
+                org.telegram.messenger.HiddenChatsController hiddenController = org.telegram.messenger.HiddenChatsController.getInstance(currentAccount);
+                boolean hideContacts = hiddenController.shouldHideContactsAndCalls();
+                for (int a = onlineContacts.size() - 1; a >= 0; a--) {
+                    long uid = onlineContacts.get(a).user_id;
+                    if (uid == selfId || (hideContacts && hiddenController.isHidden(uid))) {
                         onlineContacts.remove(a);
-                        break;
                     }
                 }
             }

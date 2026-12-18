@@ -6914,6 +6914,38 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         voipLaunchedInBackground = false;
     }
 
+    private void lockAndDismissHiddenVault() {
+        org.telegram.messenger.HiddenChatsController.lockAllVaults();
+        dismissHiddenFragmentsInLayout(actionBarLayout);
+        if (AndroidUtilities.isTablet()) {
+            dismissHiddenFragmentsInLayout(rightActionBarLayout);
+            dismissHiddenFragmentsInLayout(layersActionBarLayout);
+        }
+    }
+
+    private void dismissHiddenFragmentsInLayout(INavigationLayout layout) {
+        if (layout == null) {
+            return;
+        }
+        List<BaseFragment> stack = layout.getFragmentStack();
+        if (stack == null || stack.isEmpty()) {
+            return;
+        }
+        ArrayList<BaseFragment> copy = new ArrayList<>(stack);
+        for (int i = copy.size() - 1; i >= 0; i--) {
+            BaseFragment f = copy.get(i);
+            if (f instanceof HiddenChatsActivity) {
+                layout.removeFragmentFromStack(f, true);
+            } else if (f instanceof ChatActivity) {
+                ChatActivity chat = (ChatActivity) f;
+                long did = chat.getDialogId();
+                if (did != 0 && org.telegram.messenger.HiddenChatsController.getInstance(chat.getCurrentAccount()).isHidden(did)) {
+                    layout.removeFragmentFromStack(f, true);
+                }
+            }
+        }
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
@@ -6931,6 +6963,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         });
         onPasscodePause();
+        lockAndDismissHiddenVault();
         actionBarLayout.onPause();
         if (AndroidUtilities.isTablet()) {
             if (rightActionBarLayout != null) {
